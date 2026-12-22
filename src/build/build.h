@@ -222,7 +222,7 @@ typedef struct BuildOptions_
 		const char *min_version;
 		const char *sdk_version;
 		bool simulator;
-	} ios;
+	} ios, tvos, watchos;
 	struct
 	{
 		const char *crt;
@@ -597,7 +597,7 @@ typedef struct
 		const char *sdk_version;
 		DarwinSDK *sdk;
 		bool simulator;
-	} ios;
+	} ios, tvos, watchos;
 	struct
 	{
 		const char *sdk;

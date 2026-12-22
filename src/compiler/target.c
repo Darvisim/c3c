@@ -365,11 +365,9 @@ static bool os_target_use_thread_local(OsType os)
 		case OS_TYPE_NONE:
 			return false;
 		case OS_DARWIN_TYPES:
-		case OS_TYPE_FREEBSD:
+		case OS_BSD_TYPES:
 		case OS_TYPE_LINUX:
 		case OS_TYPE_ANDROID:
-		case OS_TYPE_NETBSD:
-		case OS_TYPE_OPENBSD:
 		case OS_TYPE_WIN32:
 		case OS_TYPE_WASI:
 		case OS_TYPE_EMSCRIPTEN:
@@ -417,9 +415,32 @@ static void target_setup_apple_aarch64(CpuFeatures *features, bool is_mac, Apple
 	}
 	else if (apple_cpu == APPLE_CPU_DEFAULT)
 	{
-		DarwinSDK *sdk = compiler.build.ios.sdk;
-		int ios_major = compiler.build.ios.min_version ? atoi(compiler.build.ios.min_version) : (sdk ? sdk->min_deploy_target.major : 15); // NOLINT
-		apple_cpu = ios_major >= 26 ? APPLE_CPU_A13 : (ios_major >= 17 ? APPLE_CPU_A12 : APPLE_CPU_A7);
+		DarwinSDK *sdk = NULL;
+		const char *min_ver = NULL;
+		if (compiler.platform.os == OS_TYPE_TVOS)
+		{
+			sdk = compiler.build.tvos.sdk;
+			min_ver = compiler.build.tvos.min_version;
+		}
+		else if (compiler.platform.os == OS_TYPE_WATCHOS)
+		{
+			sdk = compiler.build.watchos.sdk;
+			min_ver = compiler.build.watchos.min_version;
+		}
+		else
+		{
+			sdk = compiler.build.ios.sdk;
+			min_ver = compiler.build.ios.min_version;
+		}
+		int os_major = min_ver ? atoi(min_ver) : (sdk ? sdk->min_deploy_target.major : compiler.platform.os == OS_TYPE_WATCHOS ? 9 : 15); // NOLINT
+		if (compiler.platform.os == OS_TYPE_WATCHOS)
+		{
+			apple_cpu = os_major >= 10 ? APPLE_CPU_A13 : APPLE_CPU_A12;
+		}
+		else
+		{
+			apple_cpu = os_major >= 26 ? APPLE_CPU_A13 : (os_major >= 17 ? APPLE_CPU_A12 : APPLE_CPU_A7);
+		}
 	}
 	assert(apple_cpu != APPLE_CPU_DEFAULT);
 	static const char *apple_cpu_name[APPLE_CPU_NATIVE] = {
@@ -503,7 +524,7 @@ static void target_setup_apple_aarch64(CpuFeatures *features, bool is_mac, Apple
 	if (apple_cpu == APPLE_CPU_A18 || apple_cpu == APPLE_CPU_M4) cpu_features_remove_feature(features, AARCH64_FEAT_SSBS);
 	return;
 ERR:
-	error_exit("apple-cpu '%s' is only valid when targeting %s.", apple_cpu_set[apple_cpu], is_mac ? "an iOS device" : "macOS or the iOS simulator");
+	error_exit("apple-cpu '%s' is only valid when targeting %s.", apple_cpu_set[apple_cpu], is_mac ? "an iOS/tvOS/watchOS device" : "macOS or an Apple simulator");
 }
 
 static inline void target_setup_aarch64_abi(void)
@@ -513,9 +534,14 @@ static inline void target_setup_aarch64_abi(void)
 	compiler.platform.abi = ABI_AARCH64;
 	CpuFeatures features = cpu_feature_zero;
 	CpuFeatures cpu_defaults = cpu_feature_zero;
-	bool is_mac = compiler.platform.os == OS_TYPE_MACOSX || compiler.build.arch_os_target == IOS_AARCH64_SIM;
-	bool is_ios = compiler.platform.os == OS_TYPE_IOS;
-	bool is_apple = is_mac || is_ios;
+	bool is_mac = compiler.platform.os == OS_TYPE_MACOSX
+		   || compiler.build.arch_os_target == IOS_AARCH64_SIM
+           || compiler.build.arch_os_target == TVOS_AARCH64_SIM
+           || compiler.build.arch_os_target == WATCHOS_AARCH64_SIM;
+	bool is_embedded = compiler.platform.os == OS_TYPE_IOS
+		   || compiler.platform.os == OS_TYPE_TVOS
+		   || compiler.platform.os == OS_TYPE_WATCHOS;
+	bool is_apple = is_mac || is_embedded;
 	AppleCpuSet apple_cpu = compiler.build.feature.apple_cpu_set;
 	if (is_apple)
 	{
@@ -1389,6 +1415,9 @@ static char *arch_to_target_triple(ArchOsTarget target, LinuxLibc linux_libc)
 		case MCU_X86: return "i386-pc-elfiamcu";
 		case LINUX_X86: return linux_libc == LINUX_LIBC_MUSL ? "i386-unknown-linux-musl" : "i386-unknown-linux";
 		case ELF_X86: return "i386-unknown-elf";
+		case IOS_X64_SIM: return "x86_64-apple-ios-simulator";
+		case TVOS_X64_SIM: return "x86_64-apple-tvos-simulator";
+		case WATCHOS_X64_SIM: return "x86_64-apple-watchos-simulator";
 		case MACOS_X64: return "x86_64-apple-macosx";
 		case LINUX_X64: return linux_libc == LINUX_LIBC_MUSL ? "x86_64-pc-linux-musl" : "x86_64-pc-linux-gnu";
 		case WINDOWS_X64: return "x86_64-pc-windows-msvc";
@@ -1403,7 +1432,10 @@ static char *arch_to_target_triple(ArchOsTarget target, LinuxLibc linux_libc)
 		case LINUX_AARCH64: return linux_libc == LINUX_LIBC_MUSL ? "aarch64-unknown-linux-musl" : "aarch64-unknown-linux-gnu";
 		case IOS_AARCH64: return "arm64-apple-ios";
 		case IOS_AARCH64_SIM: return "arm64-apple-ios-simulator";
-		case IOS_X64_SIM: return "x86_64-apple-ios-simulator";
+		case TVOS_AARCH64: return "arm64-apple-tvos";
+		case TVOS_AARCH64_SIM: return "arm64-apple-tvos-simulator";
+		case WATCHOS_AARCH64: return "arm64-apple-watchos";
+		case WATCHOS_AARCH64_SIM: return "arm64-apple-watchos-simulator";
 		case MACOS_AARCH64: return "aarch64-apple-macosx";
 		case ELF_AARCH64: return "aarch64-unknown-elf";
 		case WINDOWS_AARCH64: return "aarch64-pc-windows-msvc";
@@ -1771,9 +1803,7 @@ static ObjectFormatType object_format_from_os(OsType os, ArchType arch_type)
 			FALLTHROUGH;
 		case OS_TYPE_LINUX:
 		case OS_TYPE_ANDROID:
-		case OS_TYPE_NETBSD:
-		case OS_TYPE_OPENBSD:
-		case OS_TYPE_FREEBSD:
+		case OS_BSD_TYPES:
 			return OBJ_FORMAT_ELF;
 		case OS_DARWIN_TYPES:
 			return OBJ_FORMAT_MACHO;
@@ -1829,9 +1859,7 @@ static int os_target_c_type_bits(OsType os, ArchType arch, CType type)
 		case OS_TYPE_LINUX:
 		case OS_TYPE_ANDROID:
 		case OS_TYPE_NONE:
-		case OS_TYPE_FREEBSD:
-		case OS_TYPE_NETBSD:
-		case OS_TYPE_OPENBSD:
+		case OS_BSD_TYPES:
 		case OS_TYPE_WASI:
 		case OS_TYPE_EMSCRIPTEN:
 			// Use default
@@ -2077,11 +2105,9 @@ static bool arch_os_pic_default_forced(ArchType arch, OsType os)
 		case OS_TYPE_EMSCRIPTEN:
 		case OS_TYPE_UNKNOWN:
 		case OS_TYPE_NONE:
-		case OS_TYPE_FREEBSD:
+		case OS_BSD_TYPES:
 		case OS_TYPE_LINUX:
 		case OS_TYPE_ANDROID:
-		case OS_TYPE_NETBSD:
-		case OS_TYPE_OPENBSD:
 			return false;
 		case OS_UNSUPPORTED:
 			UNREACHABLE
@@ -2113,7 +2139,8 @@ INLINE const char *llvm_macos_target_triple(const char *triple)
 	return scratch_buffer_to_string();
 }
 
-INLINE const char *llvm_ios_target_triple(const char *triple)
+// For iOS, tvOS and watchOS targets
+INLINE const char *llvm_embedded_darwin_target_triple(const char *triple, DarwinSDK *sdk, const char *min_version, bool simulator, int min_supported_major)
 {
 	size_t base = strlen(triple);
 	if (base > 10 && strcmp(triple + base - 10, "-simulator") == 0)
@@ -2121,31 +2148,29 @@ INLINE const char *llvm_ios_target_triple(const char *triple)
 		base -= 10;
 	}
 
-	if (compiler.build.ios.min_version)
+	if (min_version)
 	{
 		scratch_buffer_clear();
 		scratch_buffer_append_len(triple, base);
-		scratch_buffer_append(compiler.build.ios.min_version);
-		if (compiler.build.ios.simulator) scratch_buffer_append("-simulator");
+		scratch_buffer_append(min_version);
+		if (simulator) scratch_buffer_append("-simulator");
 		return scratch_buffer_to_string();
 	}
-	DarwinSDK *ios_sdk = compiler.build.ios.sdk;
-
-	if (!ios_sdk)
+	
+	if (!sdk)
 	{
 		scratch_buffer_clear();
 		scratch_buffer_append_len(triple, base);
-		scratch_buffer_append("15.0");
-		if (compiler.build.ios.simulator) scratch_buffer_append("-simulator");
+		scratch_buffer_append(compiler.platform.os == OS_TYPE_WATCHOS ? "9.0" : "15.0");
+		if (simulator) scratch_buffer_append("-simulator");
 		return scratch_buffer_to_string();
 	}
 
-	// Override the deployment target to 14.0 to satisfy the linker's requirements
-	if (ios_sdk->min_deploy_target.major < 14) ios_sdk->min_deploy_target.major = 14;
+	if (sdk->min_deploy_target.major < min_supported_major) sdk->min_deploy_target.major = min_supported_major;
 	scratch_buffer_clear();
 	scratch_buffer_append_len(triple, base);
-	scratch_buffer_printf("%d.%d.0", ios_sdk->min_deploy_target.major, ios_sdk->min_deploy_target.minor);
-	if (compiler.build.ios.simulator) scratch_buffer_append("-simulator");
+	scratch_buffer_printf("%d.%d.0", sdk->min_deploy_target.major, sdk->min_deploy_target.minor);
+	if (simulator) scratch_buffer_append("-simulator");
 	return scratch_buffer_to_string();
 }
 
@@ -2522,37 +2547,81 @@ void target_setup(BuildTarget *build_target)
 	compiler.platform.width_c_long = os_target_c_type_bits(compiler.platform.os, compiler.platform.arch, CTYPE_LONG);
 	compiler.platform.width_c_long_long = os_target_c_type_bits(compiler.platform.os, compiler.platform.arch, CTYPE_LONG_LONG);
 	compiler.platform.signed_c_char = os_target_signed_c_char_type(compiler.platform.os, compiler.platform.arch);
-	if (compiler.platform.os == OS_TYPE_IOS)
+	if (compiler.platform.os == OS_TYPE_IOS || compiler.platform.os == OS_TYPE_TVOS || compiler.platform.os == OS_TYPE_WATCHOS)
 	{
-		bool is_sim = compiler.build.ios.simulator = compiler.build.arch_os_target == IOS_AARCH64_SIM || compiler.build.arch_os_target == IOS_X64_SIM;
-		if (!compiler.build.ios.sysroot) compiler.build.ios.sysroot = darwin_sysroot();
-		const char *sysroot = compiler.build.ios.sysroot ? compiler.build.ios.sysroot : darwin_sysroot();
+		bool is_sim = (compiler.build.ios.simulator = (compiler.build.arch_os_target == IOS_AARCH64_SIM
+		           || compiler.build.arch_os_target == IOS_X64_SIM))
+		           || (compiler.build.tvos.simulator = (compiler.build.arch_os_target == TVOS_AARCH64_SIM
+		           || compiler.build.arch_os_target == TVOS_X64_SIM))
+		           || (compiler.build.watchos.simulator = (compiler.build.arch_os_target == WATCHOS_AARCH64_SIM
+		           || compiler.build.arch_os_target == WATCHOS_X64_SIM));
+
+		const char *sysroot = NULL;
+		const char *label = NULL;
+		if (compiler.platform.os == OS_TYPE_WATCHOS)
+		{
+			if (!compiler.build.watchos.sysroot) compiler.build.watchos.sysroot = watchos_sysroot(is_sim);
+			sysroot = compiler.build.watchos.sysroot ? compiler.build.watchos.sysroot : watchos_sysroot(is_sim);
+			label = "watchOS";
+		}
+		else if (compiler.platform.os == OS_TYPE_TVOS)
+		{
+			if (!compiler.build.tvos.sysroot) compiler.build.tvos.sysroot = tvos_sysroot(is_sim);
+			sysroot = compiler.build.tvos.sysroot ? compiler.build.tvos.sysroot : tvos_sysroot(is_sim);
+			label = "tvOS";
+		}
+		else
+		{
+			if (!compiler.build.ios.sysroot) compiler.build.ios.sysroot = ios_sysroot(is_sim);
+			sysroot = compiler.build.ios.sysroot ? compiler.build.ios.sysroot : ios_sysroot(is_sim);
+			label = "iOS";
+		}
 
 		if (!sysroot)
 		{
-			const char *path = ios_cross_compile_library(is_sim);
+			const char *path = compiler.platform.os == OS_TYPE_WATCHOS ? watchos_cross_compile_library(is_sim)
+				: compiler.platform.os == OS_TYPE_TVOS ? tvos_cross_compile_library(is_sim)
+				: ios_cross_compile_library(is_sim);
 			if (path)
 			{
 				if (!compiler.build.quiet && !compiler.build.silent)
 				{
-					OUTF("Using iOS SDK at: %s\n", path);
+					OUTF("Using %s SDK at: %s\n", label, path);
 				}
 				sysroot = scratch_buffer_copy();
-				compiler.build.ios.sysroot = sysroot;
+				compiler.platform.os == OS_TYPE_WATCHOS ? compiler.build.watchos.sysroot 
+					: compiler.platform.os == OS_TYPE_TVOS ? compiler.build.tvos.sysroot
+					: compiler.build.ios.sysroot = sysroot;
 			}
 		}
 
-		compiler.build.ios.sdk = NULL;
+		const char *min_version = NULL;
+		DarwinSDK *sdk = NULL;
+		int min_version_major = compiler.platform.os == OS_TYPE_WATCHOS ? 9 : compiler.platform.arch == ARCH_TYPE_AARCH64 ? 12 : 14;
 		if (sysroot)
 		{
-			INFO_LOG("iOS SDK: %s", sysroot);
-			DarwinSDK *sdk = ios_sysroot_sdk_information(sysroot, is_sim);
-			compiler.build.ios.sdk = sdk;
-			int min_ver = compiler.platform.arch == ARCH_TYPE_AARCH64 ? 12 : 14;
-			_darwin_sdk_set_min_ver(compiler.build.ios.sdk, min_ver);
+			INFO_LOG("%s SDK: %s", label, sysroot);
+			if (compiler.platform.os == OS_TYPE_WATCHOS)
+			{
+				sdk = watchos_sysroot_sdk_information(sysroot, is_sim);
+				compiler.build.watchos.sdk = sdk;
+				min_version = compiler.build.watchos.min_version;
+			}
+			else if (compiler.platform.os == OS_TYPE_TVOS)
+			{
+				sdk = tvos_sysroot_sdk_information(sysroot, is_sim);
+				compiler.build.tvos.sdk = sdk;
+				min_version = compiler.build.tvos.min_version;
+			}
+			else
+			{
+				sdk = ios_sysroot_sdk_information(sysroot, is_sim);
+				compiler.build.ios.sdk = sdk;
+				min_version = compiler.build.ios.min_version;
+			}
+			_darwin_sdk_set_min_ver(sdk, min_version_major);
 		}
-		compiler.platform.target_triple = strdup(llvm_ios_target_triple(compiler.platform.target_triple));
-		
+		compiler.platform.target_triple = strdup(llvm_embedded_darwin_target_triple(compiler.platform.target_triple, sdk, min_version, is_sim, min_version_major));
 	}
 	switch (compiler.platform.arch)
 	{
@@ -2648,8 +2717,8 @@ void target_setup(BuildTarget *build_target)
 
 	if (compiler.platform.os == OS_TYPE_MACOSX)
 	{
-		if (!compiler.build.macos.sysroot) compiler.build.macos.sysroot = darwin_sysroot();
-		const char *sysroot = compiler.build.macos.sysroot ? compiler.build.macos.sysroot : darwin_sysroot();
+		if (!compiler.build.macos.sysroot) compiler.build.macos.sysroot = macos_sysroot();
+		const char *sysroot = compiler.build.macos.sysroot ? compiler.build.macos.sysroot : macos_sysroot();
 
 		if (!sysroot)
 		{

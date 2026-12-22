@@ -27,6 +27,12 @@
     "android-x86_64": {},
     "ios-aarch64": {},
     "ios-aarch64-sim": {},
-    "ios-x64-sim": {}
+    "ios-x64-sim": {},
+    "tvos-aarch64": {},
+    "tvos-aarch64-sim": {},
+    "tvos-x64-sim": {},
+    "watchos-aarch64": {},
+    "watchos-aarch64-sim": {},
+    "watchos-x64-sim": {}
   }
 }

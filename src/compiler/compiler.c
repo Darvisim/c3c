@@ -540,12 +540,14 @@ static bool compiler_link_exe(const char *output_exe, const char **obj_files, in
 	bool system_linker_available = link_libc() && compiler.platform.os != OS_TYPE_WIN32;
 	bool is_emscripten = compiler.platform.os == OS_TYPE_EMSCRIPTEN;
 #if __APPLE__
-	bool is_ios_with_sdk = compiler.platform.os == OS_TYPE_IOS && compiler.build.ios.sysroot;
+	bool is_embedded_with_sdk = (compiler.platform.os == OS_TYPE_IOS && compiler.build.ios.sysroot)
+	                               || (compiler.platform.os == OS_TYPE_TVOS && compiler.build.tvos.sysroot)
+	                               || (compiler.platform.os == OS_TYPE_WATCHOS && compiler.build.watchos.sysroot);
 #else
-	bool is_ios_with_sdk = false;
+	bool is_embedded_with_sdk = false;
 #endif
 	// The C backend's C compiler builds for the target, so it links for it too.
-	bool links_with_cc = compiler.build.arch_os_target == default_target || is_emscripten || is_ios_with_sdk
+	bool links_with_cc = compiler.build.arch_os_target == default_target || is_emscripten || is_embedded_with_sdk
 	                     || compiler.build.backend == BACKEND_C;
 	const char *cc = NULL;
 	const char *no_system_linker = !link_libc()
@@ -1574,6 +1576,8 @@ static int jump_buffer_size(void)
 			// Godbolt test
 			return 43;
 		case IOS_X64_SIM:
+		case TVOS_X64_SIM:
+		case WATCHOS_X64_SIM:
 		case MACOS_X64:
 			return 19; // Actually 18.5
 		case WINDOWS_X64: // 16 on x32
@@ -1603,6 +1607,10 @@ static int jump_buffer_size(void)
 			return 24;
 		case IOS_AARCH64:
 		case IOS_AARCH64_SIM:
+		case TVOS_AARCH64:
+		case TVOS_AARCH64_SIM:
+		case WATCHOS_AARCH64:
+		case WATCHOS_AARCH64_SIM:
 		case MACOS_AARCH64:
 			// Based on macOS headers
 			return 25;
@@ -1766,7 +1774,16 @@ static void check_address_sanitizer_options(BuildTarget *target)
 		}
 		case LINUX_X86:
 		case LINUX_X64:
+		case IOS_AARCH64:
+		case IOS_AARCH64_SIM:
+		case TVOS_AARCH64:
+		case TVOS_AARCH64_SIM:
+		case WATCHOS_AARCH64:
+		case WATCHOS_AARCH64_SIM:
 		case MACOS_AARCH64:
+		case IOS_X64_SIM:
+		case TVOS_X64_SIM:
+		case WATCHOS_X64_SIM:
 		case MACOS_X64:
 		case FREEBSD_X86:
 		case FREEBSD_X64:
@@ -1809,7 +1826,13 @@ static void check_thread_sanitizer_options(BuildTarget *target)
 	{
 		case LINUX_AARCH64:
 		case LINUX_X64:
+		case IOS_AARCH64_SIM:
+		case TVOS_AARCH64_SIM:
+		case WATCHOS_AARCH64_SIM:
 		case MACOS_AARCH64:
+		case IOS_X64_SIM:
+		case TVOS_X64_SIM:
+		case WATCHOS_X64_SIM:
 		case MACOS_X64:
 		case FREEBSD_X64:
 		case NETBSD_X64:
@@ -2060,7 +2083,7 @@ INLINE void update_feature_flags(void)
 		switch (compiler.platform.os)
 		{
 			case OS_TYPE_WIN32:  add_builtin_feat(BF_FREESTANDING_PE32); break;
-			case OS_TYPE_MACOSX: add_builtin_feat(BF_FREESTANDING_MACHO); break;
+			case OS_DARWIN_TYPES: add_builtin_feat(BF_FREESTANDING_MACHO); break;
 			default:
 				if (compiler.platform.arch == ARCH_TYPE_WASM32 || compiler.platform.arch == ARCH_TYPE_WASM64)
 				{

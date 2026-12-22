@@ -318,6 +318,12 @@ static LinkLibc libc_from_arch_os(ArchOsTarget target)
 		case NETBSD_X64:
 		case OPENBSD_X86:
 		case OPENBSD_X64:
+		case TVOS_AARCH64:
+		case TVOS_AARCH64_SIM:
+		case TVOS_X64_SIM:
+		case WATCHOS_AARCH64:
+		case WATCHOS_AARCH64_SIM:
+		case WATCHOS_X64_SIM:
 		case WINDOWS_AARCH64:
 		case WINDOWS_X64:
 		case EMSCRIPTEN_WASM32:
@@ -638,6 +644,12 @@ BUILD:
 	OVERRIDE_IF_SET(ios.sysroot);
 	OVERRIDE_IF_SET(ios.min_version);
 	OVERRIDE_IF_SET(ios.sdk_version);
+	OVERRIDE_IF_SET(tvos.sysroot);
+	OVERRIDE_IF_SET(tvos.min_version);
+	OVERRIDE_IF_SET(tvos.sdk_version);
+	OVERRIDE_IF_SET(watchos.sysroot);
+	OVERRIDE_IF_SET(watchos.min_version);
+	OVERRIDE_IF_SET(watchos.sdk_version);
 	OVERRIDE_IF_SET(linuxpaths.crt);
 	OVERRIDE_IF_SET(linuxpaths.crtbegin);
 	OVERRIDE_IF_SET(android.ndk_path);

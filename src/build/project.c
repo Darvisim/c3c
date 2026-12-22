@@ -87,11 +87,17 @@ const char *project_default_keys[][2] = {
 		{"test-sources", "Paths to project test sources for all targets."},
 		{"testfn", "Override the test function."},
 		{"trap-on-wrap", "Make signed and unsigned integer overflow generate a panic rather than wrapping."},
+		{"tvos-min-version", "Set the minimum tvOS version to compile for."},
+		{"tvos-sdk", "Set the directory for the tvOS SDK for cross compilation."},
+		{"tvos-sdk-version", "Set the tvOS SDK compiled for."},
 		{"unroll-loops", "Force enable/disable loop unrolling optimization."},
 		{"use-stdlib", "Include the standard library (default: true)."},
 		{"vendor", "Vendor specific extensions, ignored by c3c."},
 		{"version", "Version using semantic versioning."},
 		{"warnings", "Warnings used for all targets."},
+		{"watchos-min-version", "Set the minimum watchOS version to compile for."},
+		{"watchos-sdk", "Set the directory for the watchOS SDK for cross compilation."},
+		{"watchos-sdk-version", "Set the watchOS SDK compiled for."},
 		{"wincrt", "Windows CRT linking: none, static-debug, static, dynamic-debug (default if debug info enabled), dynamic (default)."},
 		{"windef", "Windows def file, used as an alternative to dllexport when exporting a DLL."},
 		{"win-sdk", "Set the path to Windows system library files for cross compilation."},
@@ -199,12 +205,18 @@ const char* project_target_keys[][2] = {
 		{"test-sources-override", "Paths to project test sources for this target, overriding global settings."},
 		{"testfn", "Override the test function."},
 		{"trap-on-wrap", "Make signed and unsigned integer overflow generate a panic rather than wrapping."},
+		{"tvos-min-version", "Set the minimum tvOS version to compile for."},
+		{"tvos-sdk", "Set the directory for the tvOS SDK for cross compilation."},
+		{"tvos-sdk-version", "Set the tvOS SDK compiled for."},
 		{"type", "Type of output, one of 'executable', 'static-lib', 'dynamic-lib', 'benchmark', 'test', 'object-files', 'prepare' and 'source-lib'." },
 		{"unroll-loops", "Force enable/disable loop unrolling optimization."},
 		{"use-stdlib", "Include the standard library (default: true)."},
 		{"vendor", "Vendor specific extensions, ignored by c3c."},
 		{"version", "Version using semantic versioning."},
 		{"warnings", "Warnings used for all targets."},
+		{"watchos-min-version", "Set the minimum watchOS version to compile for."},
+		{"watchos-sdk", "Set the directory for the watchOS SDK for cross compilation."},
+		{"watchos-sdk-version", "Set the watchOS SDK compiled for."},
 		{"wincrt", "Windows CRT linking: none, static-debug, static, dynamic-debug (default if debug info enabled), dynamic (default)."},
 		{"windef", "Windows def file, used as an alternative to dllexport when exporting a DLL."},
 		{"win-sdk", "Set the path to Windows system library files for cross compilation."},
@@ -612,17 +624,37 @@ static void load_into_build_target(BuildParseContext context, JSONObject *json, 
 	target->ios.sysroot = get_string(context, json, "ios-sdk", target->ios.sysroot);
 	if (!target->ios.sysroot) target->ios.sysroot = get_string(context, json, "iossdk", NULL);
 
+	// tvossdk
+	target->tvos.sysroot = get_string(context, json, "tvos-sdk", target->tvos.sysroot);
+	if (!target->tvos.sysroot) target->tvos.sysroot = get_string(context, json, "tvossdk", NULL);
+
+	// watchossdk
+	target->watchos.sysroot = get_string(context, json, "watchos-sdk", target->watchos.sysroot);
+	if (!target->watchos.sysroot) target->watchos.sysroot = get_string(context, json, "watchossdk", NULL);
+
 	// macos-min-version
 	target->macos.min_version = get_string(context, json, "macos-min-version", target->macos.min_version);
 
 	// ios-min-version
 	target->ios.min_version = get_string(context, json, "ios-min-version", target->ios.min_version);
 
+	// tvos-min-version
+	target->tvos.min_version = get_string(context, json, "tvos-min-version", target->tvos.min_version);
+
+	// watchos-min-version
+	target->watchos.min_version = get_string(context, json, "watchos-min-version", target->watchos.min_version);
+
 	// macos-sdk-version
 	target->macos.sdk_version = get_string(context, json, "macos-sdk-version", target->macos.sdk_version);
 
 	// ios-sdk-version
 	target->ios.sdk_version = get_string(context, json, "ios-sdk-version", target->ios.sdk_version);
+
+	// tvos-sdk-version
+	target->tvos.sdk_version = get_string(context, json, "tvos-sdk-version", target->tvos.sdk_version);
+
+	// watchos-sdk-version
+	target->watchos.sdk_version = get_string(context, json, "watchos-sdk-version", target->watchos.sdk_version);
 
 	// Linux crt
 	target->linuxpaths.crt = get_string(context, json, "linux-crt", target->linuxpaths.crt);

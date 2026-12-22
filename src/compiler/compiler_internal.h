@@ -2903,11 +2903,18 @@ INLINE BoolErr bool_err_negate(BoolErr bool_err)
 	UNREACHABLE;
 }
 
-const char *darwin_sysroot(void);
+const char *macos_sysroot(void);
+const char *ios_sysroot(bool simulator);
+const char *tvos_sysroot(bool simulator);
+const char *watchos_sysroot(bool simulator);
 DarwinSDK *macos_sysroot_sdk_information(const char *sdk_path);
-DarwinSDK *ios_sysroot_sdk_information(const char *sdk_path, bool platform);
-const char *ios_cross_compile_library(bool simulator);
+DarwinSDK *ios_sysroot_sdk_information(const char *sdk_path, bool simulator);
+DarwinSDK *tvos_sysroot_sdk_information(const char *sdk_path, bool simulator);
+DarwinSDK *watchos_sysroot_sdk_information(const char *sdk_path, bool simulator);
 const char *macos_cross_compile_library(void);
+const char *ios_cross_compile_library(bool simulator);
+const char *tvos_cross_compile_library(bool simulator);
+const char *watchos_cross_compile_library(bool simulator);
 WindowsSDK *windows_get_sdk(void);
 // This string may be in the scratch buffer
 const char *windows_cross_compile_library(const char *arch);

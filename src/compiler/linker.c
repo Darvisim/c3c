@@ -315,14 +315,34 @@ static void _linker_setup_darwin_version(const char ***args_ref, DarwinSDK *sdk,
 }
 static void linker_setup_darwin(const char ***args_ref, Linker linker_type)
 {
-	bool is_ios = compiler.platform.os == OS_TYPE_IOS;
-	bool is_macos = !is_ios;
+	const char *sysroot = NULL;
+	const char *sdk = NULL;
+	switch (compiler.platform.os)
+	{
+		case OS_TYPE_IOS:
+			sysroot = compiler.build.ios.sysroot;
+			sdk = compiler.build.ios.sdk;
+			break;
+		case OS_TYPE_TVOS:
+			sysroot = compiler.build.tvos.sysroot;
+			sdk = compiler.build.tvos.sdk;
+			break;
+		case OS_TYPE_WATCHOS:
+			sysroot = compiler.build.watchos.sysroot;
+			sdk = compiler.build.watchos.sdk;
+			break;
+		default:
+			sysroot = compiler.build.macos.sysroot;
+			sdk = compiler.build.macos.sdk;
+			break;
+	}
+
 	if (linker_type == LINKER_CC)
 	{
 		add_plain_arg("-target");
 		add_plain_arg(compiler.platform.target_triple);
 		add_plain_arg("-isysroot");
-		add_quote_arg(is_ios ? compiler.build.ios.sysroot : compiler.build.macos.sysroot);
+		add_quote_arg(sysroot);
 		if (strip_unused() && compiler.build.type == TARGET_TYPE_EXECUTABLE) add_plain_arg("-Wl,-dead_strip");
 		return;
 	}
@@ -336,38 +356,66 @@ static void linker_setup_darwin(const char ***args_ref, Linker linker_type)
 
 	// Skip if no libc.
 	if (!link_libc()) return;
-	if (!compiler.build.macos.sdk && is_macos)
+	const char *label = NULL;
+	const char *sdk_flag = NULL;
+	switch (compiler.platform.os)
 	{
-		error_exit("Cannot crosslink MacOS without providing --macos-sdk.");
+		case OS_TYPE_IOS:
+			label = "iOS";
+			sdk_flag = "--ios-sdk";
+			break;
+		case OS_TYPE_TVOS:
+			label = "tvOS";
+			sdk_flag = "--tvos-sdk";
+			break;
+		case OS_TYPE_WATCHOS:
+			label = "watchOS";
+			sdk_flag = "--watchos-sdk";
+			break;
+		default:
+			label = "macOS";
+			sdk_flag = "--macos-sdk";
+			break;
 	}
-	if (!compiler.build.ios.sdk && is_ios)
+	if (!sdk)
 	{
-		error_exit("Cannot crosslink iOS without providing --ios-sdk.");
+		error_exit("Cannot crosslink %s without providing %s.", label, sdk_flag);
 	}
 	linking_add_link(&compiler.linking, "System");
-	if (compiler.linking.link_math && is_macos) linking_add_link(&compiler.linking, "m");
+	if (compiler.linking.link_math && compiler.platform.os == OS_TYPE_MACOSX) linking_add_link(&compiler.linking, "m");
 	add_plain_arg("-syslibroot");
-	add_quote_arg(is_ios ? compiler.build.ios.sysroot : compiler.build.macos.sysroot);
-	if (is_no_pie(compiler.platform.reloc_model) && compiler.platform.os != OS_TYPE_IOS) add_plain_arg("-no_pie");
-	if (is_pie(compiler.platform.reloc_model) || compiler.platform.os == OS_TYPE_IOS) add_plain_arg("-pie");
+	add_quote_arg(sysroot);
+	if (is_no_pie(compiler.platform.reloc_model) && compiler.platform.os == OS_TYPE_MACOSX) add_plain_arg("-no_pie");
+	if (is_pie(compiler.platform.reloc_model) || os_is_apple(compiler.platform.os) == (OS_TYPE_IOS || OS_TYPE_TVOS || OS_TYPE_WATCHOS)) add_plain_arg("-pie");
+	const char *min_ver = NULL;
+	const char *sdk_ver = NULL;
+	const char *platform = NULL;
+	switch (compiler.platform.os)
+	{
+		case OS_TYPE_IOS:
+			min_ver = compiler.build.ios.min_version;
+			sdk_ver = compiler.build.ios.sdk_version;
+			platform = compiler.build.ios.simulator ? "ios-simulator" : "ios";
+			break;
+		case OS_TYPE_TVOS:
+			min_ver = compiler.build.tvos.min_version;
+			sdk_ver = compiler.build.tvos.sdk_version;
+			platform = compiler.build.tvos.simulator ? "tvos-simulator" : "tvos";
+			break;
+		case OS_TYPE_WATCHOS:
+			min_ver = compiler.build.watchos.min_version;
+			sdk_ver = compiler.build.watchos.sdk_version;
+			platform = compiler.build.watchos.simulator ? "watchos-simulator" : "watchos";
+			break;
+		default:
+			min_ver = compiler.build.macos.min_version;
+			sdk_ver = compiler.build.macos.sdk_version;
+			platform = "macos";
+			break;
+	}
 	add_plain_arg("-platform_version");
-	if (compiler.platform.os == OS_TYPE_IOS)
-	{
-		if (compiler.build.ios.simulator)
-		{
-			add_plain_arg("ios-simulator");
-		}
-		else
-		{
-			add_plain_arg("ios");
-		}
-		_linker_setup_darwin_version(args_ref, compiler.build.ios.sdk, compiler.build.ios.min_version, compiler.build.ios.sdk_version);
-	}
-	else
-	{
-		add_plain_arg("macos");
-		_linker_setup_darwin_version(args_ref, compiler.build.macos.sdk, compiler.build.macos.min_version, compiler.build.macos.sdk_version);
-	}
+	add_plain_arg(platform);
+	_linker_setup_darwin_version(args_ref, sdk, min_ver, sdk_ver);
 }
 
 static const char *find_bsd_crt(void)
@@ -1069,19 +1117,14 @@ static bool linker_setup(const char ***args_ref, const char **files_to_link, int
 		case OS_TYPE_WIN32:
 			linker_setup_windows(args_ref, linker_type, output_file);
 			break;
-		case OS_TYPE_WATCHOS:
-		case OS_TYPE_IOS:
-		case OS_TYPE_TVOS:
-		case OS_TYPE_MACOSX:
+		case OS_DARWIN_TYPES:
 			linker_setup_darwin(args_ref, linker_type);
 			break;
 		case OS_TYPE_WASI:
 		case OS_TYPE_EMSCRIPTEN:
 			linker_setup_emscripten(args_ref, linker_type);
 			break;
-		case OS_TYPE_FREEBSD:
-		case OS_TYPE_OPENBSD:
-		case OS_TYPE_NETBSD:
+		case OS_BSD_TYPES:
 			linker_setup_bsd(args_ref, linker_type, is_dylib);
 			break;
 		case OS_TYPE_LINUX:
@@ -1124,18 +1167,39 @@ static bool linker_setup(const char ***args_ref, const char **files_to_link, int
 	linker_finish_android(args_ref, is_dylib);
 
 	// Link sanitizer runtime libraries
-	if (compiler.platform.os == OS_TYPE_MACOSX)
+	if (os_is_apple(compiler.platform.os))
 	{
 		if (compiler.build.feature.sanitize_address || compiler.build.feature.sanitize_thread)
 		{
 			const char *compiler_path = find_executable_path();
+			const char *asan_suffix = NULL;
+			const char *tsan_suffix = NULL;
+			switch (compiler.platform.os)
+			{
+				case OS_TYPE_IOS:
+					asan_suffix = compiler.build.ios.simulator ? "iossim" : "ios";
+					// thread sanitizer is not supported for physical iOS devices
+					if (compiler.build.ios.simulator) tsan_suffix = asan_suffix;
+					break;
+				case OS_TYPE_TVOS:
+					asan_suffix = compiler.build.tvos.simulator ? "tvossim" : "tvos";
+					// thread sanitizer is not supported for physical tvOS devices
+					if (compiler.build.tvos.simulator) tsan_suffix = asan_suffix;
+					break;
+				case OS_TYPE_WATCHOS:
+					asan_suffix = compiler.build.watchos.simulator ? "watchossim" : "watchos";
+					// thread sanitizer is not supported for physical watchOS devices
+					if (compiler.build.watchos.simulator) tsan_suffix = asan_suffix;
+				default:
+					asan_suffix = tsan_suffix = "osx";
+			}
 			if (compiler.build.feature.sanitize_address)
 			{
-				add_concat_file_arg(compiler_path, "c3c_rt/libclang_rt.asan_osx_dynamic.dylib");
+				add_concat_file_arg(compiler_path, "c3c_rt/libclang_rt.asan_%s_dynamic.dylib", asan_suffix);
 			}
 			if (compiler.build.feature.sanitize_thread)
 			{
-				add_concat_file_arg(compiler_path, "c3c_rt/libclang_rt.tsan_osx_dynamic.dylib");
+				add_concat_file_arg(compiler_path, "c3c_rt/libclang_rt.tsan_%s_dynamic.dylib", tsan_suffix);
 			}
 
 			// Add rpath for sanitizer runtime libraries last, after user-provided link args have been added.
@@ -1187,10 +1251,8 @@ static Linker linker_find_linker_type(void)
 		case OS_UNSUPPORTED:
 		case OS_TYPE_UNKNOWN:
 		case OS_TYPE_NONE:
-		case OS_TYPE_FREEBSD:
+		case OS_BSD_TYPES:
 		case OS_TYPE_LINUX:
-		case OS_TYPE_NETBSD:
-		case OS_TYPE_OPENBSD:
 		case OS_TYPE_ANDROID:
 			return LINKER_LD;
 		case OS_DARWIN_TYPES:
@@ -1276,6 +1338,21 @@ static bool lld_link(const char **args)
 }
 #endif
 
+// Create .dSYM
+static void darwin_create_dysm(const char *output_file)
+{
+	if (!os_is_apple(compiler.platform.os) && compiler.build.debug_info != DEBUG_INFO_FULL) return;
+	scratch_buffer_clear();
+	scratch_buffer_printf("dsymutil -arch %s \"", arch_to_linker_arch(compiler.platform.arch));
+	scratch_buffer_append_in_quote(output_file);
+	scratch_buffer_append("\"");
+	if (compiler.build.print_linking) puts(scratch_buffer_to_string());
+	if (system(scratch_buffer_to_string()) != 0) // NOLINT
+	{
+		OUTN("Failed to create .dSYM files, debugging will be impacted.");
+	}
+}
+
 static bool link_exe(const char *output_file, const char **files_to_link, int file_count)
 {
 	INFO_LOG("Using linker directly.");
@@ -1304,6 +1381,7 @@ static bool link_exe(const char *output_file, const char **files_to_link, int fi
 	{
 		error_exit("Failed to create an executable: %s", error);
 	}
+	darwin_create_dysm(output_file);
 	INFO_LOG("Linking complete.");
 	OUTF("Program linked to executable '%s'.\n", output_file);
 	return true;
@@ -1418,19 +1496,7 @@ void platform_linker(const char *output_file, const char **files, int file_count
 	{
 		error_exit("Failed to link executable '%s' using command '%s'.\n", output_file, output);
 	}
-	if (os_is_apple(compiler.platform.os) && compiler.build.debug_info == DEBUG_INFO_FULL)
-	{
-		// Create .dSYM
-		scratch_buffer_clear();
-		scratch_buffer_printf("dsymutil -arch %s \"", arch_to_linker_arch(compiler.platform.arch));
-		scratch_buffer_append_in_quote(output_file);
-		scratch_buffer_append("\"");
-		if (compiler.build.print_linking) puts(scratch_buffer_to_string());
-		if (system(scratch_buffer_to_string()) != 0) // NOLINT
-		{
-			OUTN("Failed to create .dSYM files, debugging will be impacted.");
-		}
-	}
+	darwin_create_dysm(output_file);
 	OUTF("Program linked to executable '%s'.\n", output_file);
 }
 
@@ -1476,13 +1542,15 @@ const char *cc_compiler(const char *cc, const char *file, const char *out_name, 
 	const char **parts = NULL;
 	const char ***args_ref = &parts;
 	add_quote_arg(cc);
-	// cc cannot detect ios platform unless -target and -isysroot is supplied
-	if (compiler.platform.os == OS_TYPE_IOS)
+	// cc cannot detect iOS/tvOS/watchOS unless -target and -isysroot is supplied
+	if (os_is_apple(compiler.platform.os) != OS_TYPE_MACOSX)
 	{
 		add_plain_arg("-target");
 		add_plain_arg(compiler.platform.target_triple);
 		add_plain_arg("-isysroot");
-		add_plain_arg(compiler.build.ios.sysroot);
+		add_plain_arg(compiler.platform.os == OS_TYPE_WATCHOS ? compiler.build.watchos.sysroot 
+				: compiler.platform.os == OS_TYPE_TVOS ? compiler.build.tvos.sysroot
+				: compiler.build.ios.sysroot);
 	}
 		
 	if (compiler.platform.os == OS_TYPE_ANDROID && compiler.build.arch_os_target != default_target && cc_is_clang(cc))
@@ -1577,12 +1645,14 @@ bool dynamic_lib_linker(const char *output_file, const char **files, int file_co
 		{
 			error_exit("Failed to create a dynamic library using command '%s'.", command);
 		}
+		darwin_create_dysm(output_file);
 		return true;
 	}
 	if (!lld_link(args))
 	{
 		error_exit("Failed to create a dynamic library: the built-in linker (lld) failed.");
 	}
+	darwin_create_dysm(output_file);
 	INFO_LOG("Linking complete.");
 	return true;
 #endif
@@ -1621,9 +1691,7 @@ bool static_lib_linker(const char *output_file, const char **files, int file_cou
 		case OS_TYPE_WIN32:
 			format = AR_COFF;
 			break;
-		case OS_TYPE_FREEBSD:
-		case OS_TYPE_NETBSD:
-		case OS_TYPE_OPENBSD:
+		case OS_BSD_TYPES:
 			format = AR_BSD;
 			break;
 		case OS_TYPE_LINUX:

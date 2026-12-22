@@ -298,6 +298,14 @@ static void usage(bool full)
 	print_opt("--ios-min-version <ver>", "Set the minimum iOS version to compile for.");
 	print_opt("--ios-sdk-version <ver>", "Set the iOS SDK compiled for.");
 	PRINTF("");
+	print_opt("--tvos-sdk <dir>", "Set the directory for the tvOS SDK for cross compilation.");
+	print_opt("--tvos-min-version <ver>", "Set the minimum tvOS version to compile for.");
+	print_opt("--tvos-sdk-version <ver>", "Set the tvOS SDK compiled for.");
+	PRINTF("");
+	print_opt("--watchos-sdk <dir>", "Set the directory for the watchOS SDK for cross compilation.");
+	print_opt("--watchos-min-version <ver>", "Set the minimum watchOS version to compile for.");
+	print_opt("--watchos-sdk-version <ver>", "Set the watchOS SDK compiled for.");
+	PRINTF("");
 	print_opt("--linux-libc=<host|gnu|musl>", "Set the libc to use on Linux, defaults to host.");
 	print_opt("--linux-crt <dir>", "Set the directory to use for finding crt1.o and related files.");
 	print_opt("--linux-crtbegin <dir>", "Set the directory to use for finding crtbegin.o and related files.");
@@ -1791,6 +1799,18 @@ static void parse_option(BuildOptions *options) // NOLINT
 				options->ios.sysroot = unchecked_dir(options, next_arg());
 				return;
 			}
+			if (match_longopt("tvos-sdk"))
+			{
+				if (at_end() || next_is_opt()) error_exit("error: --tvos-sdk needs a directory.");
+				options->tvos.sysroot = unchecked_dir(options, next_arg());
+				return;
+			}
+			if (match_longopt("watchos-sdk"))
+			{
+				if (at_end() || next_is_opt()) error_exit("error: --watchos-sdk needs a directory.");
+				options->watchos.sysroot = unchecked_dir(options, next_arg());
+				return;
+			}
 			if (match_longopt("win-sdk"))
 			{
 				if (options->win.vs_dirs)
@@ -1849,6 +1869,18 @@ static void parse_option(BuildOptions *options) // NOLINT
 				options->ios.sdk_version = next_arg();
 				return;
 			}
+			if (match_longopt("tvos-sdk-version"))
+			{
+				if (at_end() || next_is_opt()) error_exit("error: --tvos-sdk-version needs a version.");
+				options->tvos.sdk_version = next_arg();
+				return;
+			}
+			if (match_longopt("watchos-sdk-version"))
+			{
+				if (at_end() || next_is_opt()) error_exit("error: --watchos-sdk-version needs a version.");
+				options->watchos.sdk_version = next_arg();
+				return;
+			}
 			if (match_longopt("macos-min-version"))
 			{
 				if (at_end() || next_is_opt()) error_exit("error: --macos-min-version needs a version.");
@@ -1859,6 +1891,18 @@ static void parse_option(BuildOptions *options) // NOLINT
 			{
 				if (at_end() || next_is_opt()) error_exit("error: --ios-min-version needs a version.");
 				options->ios.min_version = next_arg();
+				return;
+			}
+			if (match_longopt("tvos-min-version"))
+			{
+				if (at_end() || next_is_opt()) error_exit("error: --tvos-min-version needs a version.");
+				options->tvos.min_version = next_arg();
+				return;
+			}
+			if (match_longopt("watchos-min-version"))
+			{
+				if (at_end() || next_is_opt()) error_exit("error: --watchos-min-version needs a version.");
+				options->watchos.min_version = next_arg();
 				return;
 			}
 			if (match_longopt("extension"))
@@ -2477,9 +2521,15 @@ const char *arch_os_target[ARCH_OS_TARGET_LAST + 1] = {
 		[NETBSD_X64] = "netbsd-x64",
 		[OPENBSD_X86] = "openbsd-x86",
 		[OPENBSD_X64] = "openbsd-x64",
+		[TVOS_AARCH64] = "tvos-aarch64",
+		[TVOS_AARCH64_SIM] = "tvos-aarch64-sim",
+		[TVOS_X64_SIM] = "tvos-x64-sim",
 		[WASM32] = "wasm32",
 		[WASM64] = "wasm64",
 		[EMSCRIPTEN_WASM32] = "emscripten",
+		[WATCHOS_AARCH64] = "watchos-aarch64",
+		[WATCHOS_AARCH64_SIM] = "watchos-aarch64-sim",
+		[WATCHOS_X64_SIM] = "watchos-x64-sim",
 		[WINDOWS_AARCH64] = "windows-aarch64",
 		[WINDOWS_X64] = "windows-x64",
 };
